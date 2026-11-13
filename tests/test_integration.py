@@ -24,6 +24,10 @@ FUNCS = {"functions": [
     {"address": 1002, "subType": "HeatRelay",  "name": "R_VKStue001", "displayName": "Stue Temperature Relay", "zoneId": "z-stue", "subGroupId": 0},
     {"address": 3001, "subType": "MeterReader", "name": "M_MeterCur", "displayName": "Meter value", "zoneId": "z-house", "subGroupId": 0},
     {"address": 3002, "subType": "MeterSum", "name": "M_MeterSum", "displayName": "Meter Sum", "zoneId": "z-house", "subGroupId": 0},
+    # A dimmer actuator (shape as LysLoftstueDimmeaktuator on the real SC-1)
+    {"address": 601, "subType": "dim_set",   "name": "B_D_LysTrapp", "displayName": "Lys Trapp", "zoneId": "z-gang", "subGroupId": 60},
+    {"address": 602, "subType": "dim_value", "name": "M_D_LysTrapp", "displayName": "Lys Trapp", "zoneId": "z-gang", "subGroupId": 60},
+    {"address": 603, "subType": "analougeNotShow", "name": "S_LysTrapp", "displayName": "Lys Trapp", "zoneId": "z-gang", "subGroupId": 60},
 ]}
 
 # The fake controller is a real TCP server on localhost.
@@ -31,6 +35,7 @@ pytestmark = [pytest.mark.enable_socket, pytest.mark.allow_hosts(["127.0.0.1"])]
 
 LYS_A = "light.eopt_home_test_lys_a"
 ROOM = "light.eopt_home_test_stue_all_lights"
+TRAPP = "light.eopt_home_test_lys_trapp"
 
 
 class FakeController:
@@ -95,6 +100,10 @@ async def setup(hass, controller):
     with patch("custom_components.eopt_home.Hub", side_effect=make_hub):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
+    # Setup reads current values with d_obj (heating, meter, then dimmers); start each test with a clean slate.
+    await settle(hass, lambda: b"d_obj 602" in b"".join(controller.received))
+    controller.setup_received = list(controller.received)
+    controller.received.clear()
     yield entry
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -191,3 +200,35 @@ async def test_heating_sensors_read_only(hass, controller, setup):
     e = hass.states.get(energy)
     assert (e.attributes["unit_of_measurement"], e.attributes["state_class"]) == ("kWh", "total_increasing")
     assert controller.received == []        # read-only: nothing sent to the controller
+
+
+async def test_setup_reads_values_with_d_obj_only(hass, controller, setup):
+    frames = b"".join(controller.setup_received).replace(b"\x01", b"").split(b"\x02")
+    assert [f for f in frames if f] == [b"d_obj 1001", b"d_obj 1002", b"d_obj 3001", b"d_obj 3002", b"d_obj 602"]
+
+
+async def test_dimmer_level_from_controller_and_wall_switch(hass, controller, setup):
+    assert hass.states.get(TRAPP).state == STATE_UNKNOWN
+    await controller.push("SSN 602 M_D_LysTrapp 23 1 0 20.000")      # answer to d_obj: stored level
+    await settle(hass, lambda: hass.states.get(TRAPP).state == STATE_ON)
+    st = hass.states.get(TRAPP)
+    assert (st.attributes["brightness"], st.attributes["color_mode"]) == (51, "brightness")
+    await controller.push("RSN 603 S_LysTrapp 10 1 0 0.0")             # S_ doesn't follow the light: ignored
+    await controller.push("RSN 602 M_D_LysTrapp 23 1 0 0.00")          # wall switch off
+    await settle(hass, lambda: hass.states.get(TRAPP).state == STATE_OFF)
+    assert hass.states.get(ROOM).state == STATE_UNKNOWN                 # the room button entity is separate
+
+
+async def test_dimmer_commands(hass, controller, setup):
+    await hass.services.async_call("light", "turn_on", {"entity_id": TRAPP, "brightness_pct": 30}, blocking=True)
+    await settle(hass, lambda: b"new_state 601 0" in b"".join(controller.received))
+    assert b"".join(controller.received) == b"\x01set_value 602 30\x02\x01new_state 601 0\x02"
+    assert hass.states.get(TRAPP).attributes["brightness"] == 76
+    controller.received.clear()
+    await hass.services.async_call("light", "turn_off", {"entity_id": TRAPP}, blocking=True)
+    await settle(hass, lambda: b"new_state 601 0" in b"".join(controller.received))
+    assert b"".join(controller.received) == b"\x01set_value 602 0\x02\x01new_state 601 0\x02"
+    controller.received.clear()
+    await hass.services.async_call("light", "turn_on", {"entity_id": TRAPP}, blocking=True)    # back to the last level
+    await settle(hass, lambda: b"new_state 601 0" in b"".join(controller.received))
+    assert b"set_value 602 30" in b"".join(controller.received)

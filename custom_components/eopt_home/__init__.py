@@ -13,6 +13,7 @@ from .sensio_lib import (
     SensioApi,
     SensioAuthenticationError,
     SensioConnectionError,
+    SensioException,
 )
 
 from .const import (
@@ -61,6 +62,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise ConfigEntryNotReady(
             f"Unexpected error setting up hub at {hub_ip}"
         ) from err
+
+    # Read dimmer levels and heating values now instead of waiting for the next change (d_obj only reads).
+    try:
+        await hub.query_state()
+    except SensioException as err:
+        _LOGGER.warning("Could not read current values from %s: %s", hub_ip, err)
 
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = hub

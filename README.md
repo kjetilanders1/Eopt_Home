@@ -5,6 +5,7 @@ A [Home Assistant](https://www.home-assistant.io/) custom component for controll
 ## Features
 
 - **Lights** — on/off
+- **Dimmers** — brightness 0–100 % for xComfort dimmer actuators (this fork, v1.4.0)
 - **Scenes** — activate scenes configured in your xComfort project
 - **Sync button** — re-fetch your project data from Eopt Home at any time
 
@@ -12,15 +13,20 @@ A [Home Assistant](https://www.home-assistant.io/) custom component for controll
 
 - The controller connection is read continuously and **reconnects automatically** (backoff 1–60 s). Entities only become *unavailable* if the connection stays down for more than 15 s (the controller closes idle connections about every two minutes and the integration reconnects within a second).
 - **Real light state**: the controller pushes a notification for every change, also from wall switches. Lights with a state function in the project show their real state; room "All Lights" are on when any light in the room is on. State is unknown until the first change after (re)connecting.
-- The library is vendored (`custom_components/eopt_home/sensio_lib`, v1.3.1), so no PyPI requirement is installed.
+- The library is vendored (`custom_components/eopt_home/sensio_lib`, v1.5.0), so no PyPI requirement is installed.
+- At setup the integration reads the current dimmer levels and heating values with `d_obj` (read-only) instead of waiting for the next change.
 
 ### Heating (read-only, this fork)
 
 Per thermostat zone: temperature and setpoint sensors, plus *heat demand* and *heat relay* binary sensors; for the house: power (W) and energy (kWh, usable in the Energy dashboard). Values come from the controller's notifications and stay unknown until the first one after (re)connecting — thermostats only report when the temperature changes, the meter every 10 minutes. Nothing is sent to the controller; heating control is not implemented.
 
+### Dimmers (this fork, v1.4.0)
+
+One brightness light per dimmer actuator in the project (`dim_set` + `dim_value` with the same subGroupId; named after the actuator, e.g. *LysLoftstueDimmeaktuator*). Setting a level sends `set_value <dim_value> <level>` and then `new_state <dim_set> 0`; turning on without a brightness goes back to the last level, off is level 0. The level comes from the controller, also when the wall switch is used, and above 0 counts as on. The actuator's `S_…` value does not follow the light (checked on an SC-1 on 2026-11-13) and is not used. Room "All Lights" buttons are unchanged and stay on/off. Ported from sk0zzi/Eopt_Home and sk0zzi/sensio_lib.
+
 ### Limitations
 
-- Only lights and scenes are supported.
+- Lights (on/off), dimmers and scenes are supported; heating is read-only.
 
 ## Installation
 
