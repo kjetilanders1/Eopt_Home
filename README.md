@@ -32,6 +32,13 @@ One brightness light per dimmer actuator in the project (`dim_set` + `dim_value`
 
 - Lights (on/off), dimmers and scenes are supported; heating is read-only (sensors and climate entities).
 
+## Releases (this fork)
+
+Home Assistant installs this fork from its marketplace (HACS), which only offers GitHub
+releases. Publish every version with `./release.sh <version> "<title>"` (checks branch,
+clean tree, manifest version and tests, then tags and creates the release). Never push a
+version tag without a release.
+
 ## Installation
 
 This integration is possible to install through HACS via a manual steps:
