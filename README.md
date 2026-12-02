@@ -13,14 +13,14 @@ A [Home Assistant](https://www.home-assistant.io/) custom component for controll
 
 - The controller connection is read continuously and **reconnects automatically** (backoff 1–60 s). Entities only become *unavailable* if the connection stays down for more than 15 s (the controller closes idle connections about every two minutes and the integration reconnects within a second).
 - **Real light state**: the controller pushes a notification for every change, also from wall switches. Lights with a state function in the project show their real state; room "All Lights" are on when any light in the room is on. State is unknown until the first change after (re)connecting.
-- The library is vendored (`custom_components/eopt_home/sensio_lib`, v1.5.0), so no PyPI requirement is installed.
+- The library is vendored (`custom_components/eopt_home/sensio_lib`, v1.5.1), so no PyPI requirement is installed.
 - At setup the integration reads the current dimmer levels and heating values with `d_obj` (read-only) instead of waiting for the next change.
 
 ### Heating (read-only, this fork)
 
 Per thermostat zone: temperature and setpoint sensors, plus *heat demand* and *heat relay* binary sensors; for the house: power (W) and energy (kWh, usable in the Energy dashboard). Values come from the controller's notifications and stay unknown until the first one after (re)connecting — thermostats only report when the temperature changes, the meter every 10 minutes. Nothing is sent to the controller; heating control is not implemented.
 
-Since v1.5.0 each zone is also a read-only **climate entity** (`climate.<device>_<zone>`): mode `heat` only, no settable target (setting a temperature or mode raises an error), `current_temperature` = measured, `hvac_action` heating/idle from the heat relay (or heat demand without a relay). Attributes: `setpoint`, `adjustment` (manual offset on the thermostat), `effective_setpoint` (setpoint + adjustment, what the zone regulates to), `program_mode` (comfort/saving/frost_protection from `ThermCur`, if the project has it), `comfort_setpoint`/`saving_setpoint` (the setpoint last seen in that mode, restored after a restart), `heat_demand`, `heat_relay`, `read_only: true`. The sensors and binary sensors above are unchanged.
+Since v1.6.0 each zone is also a read-only **climate entity** (`climate.<device>_<zone>`): mode `heat` only, no settable target (setting a temperature or mode raises an error), `current_temperature` = measured, `hvac_action` heating/idle from the heat relay (or heat demand without a relay). Attributes: `setpoint`, `adjustment` (manual offset on the thermostat), `effective_setpoint` (setpoint + adjustment, what the zone regulates to), `program_mode` (comfort/saving/frost_protection from `ThermCur`, if the project has it), `comfort_setpoint`/`saving_setpoint` (the setpoint last seen in that mode, restored after a restart), `heat_demand`, `heat_relay`, `read_only: true`. The sensors and binary sensors above are unchanged.
 
 **Diagnostics** (Settings → Devices & Services → Eopt Home → Download diagnostics) lists every project function in the heating zones and each zone's values and last raw thermostat fields, to see what the controller offers (e.g. floor temperature). Reads only.
 
@@ -35,7 +35,8 @@ One brightness light per dimmer actuator in the project (`dim_set` + `dim_value`
 ## Releases (this fork)
 
 Home Assistant installs this fork from its marketplace (HACS), which only offers GitHub
-releases. Publish every version with `./release.sh <version> "<title>"` (checks branch,
+releases. Fork versions must not reuse upstream's numbers (sk0zzi/Eopt_Home has its own
+v1.4.1-v1.5.2; the fork went 1.3.0 -> 1.4.0 -> 1.6.0). Publish every version with `./release.sh <version> "<title>"` (checks branch,
 clean tree, manifest version and tests, then tags and creates the release). Never push a
 version tag without a release.
 
