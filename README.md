@@ -20,13 +20,17 @@ A [Home Assistant](https://www.home-assistant.io/) custom component for controll
 
 Per thermostat zone: temperature and setpoint sensors, plus *heat demand* and *heat relay* binary sensors; for the house: power (W) and energy (kWh, usable in the Energy dashboard). Values come from the controller's notifications and stay unknown until the first one after (re)connecting — thermostats only report when the temperature changes, the meter every 10 minutes. Nothing is sent to the controller; heating control is not implemented.
 
+Since v1.5.0 each zone is also a read-only **climate entity** (`climate.<device>_<zone>`): mode `heat` only, no settable target (setting a temperature or mode raises an error), `current_temperature` = measured, `hvac_action` heating/idle from the heat relay (or heat demand without a relay). Attributes: `setpoint`, `adjustment` (manual offset on the thermostat), `effective_setpoint` (setpoint + adjustment, what the zone regulates to), `program_mode` (comfort/saving/frost_protection from `ThermCur`, if the project has it), `comfort_setpoint`/`saving_setpoint` (the setpoint last seen in that mode, restored after a restart), `heat_demand`, `heat_relay`, `read_only: true`. The sensors and binary sensors above are unchanged.
+
+**Diagnostics** (Settings → Devices & Services → Eopt Home → Download diagnostics) lists every project function in the heating zones and each zone's values and last raw thermostat fields, to see what the controller offers (e.g. floor temperature). Reads only.
+
 ### Dimmers (this fork, v1.4.0)
 
 One brightness light per dimmer actuator in the project (`dim_set` + `dim_value` with the same subGroupId; named after the actuator, e.g. *LysLoftstueDimmeaktuator*). Setting a level sends `set_value <dim_value> <level>` and then `new_state <dim_set> 0`; turning on without a brightness goes back to the last level, off is level 0. The level comes from the controller, also when the wall switch is used, and above 0 counts as on. The actuator's `S_…` value does not follow the light (checked on an SC-1 on 2026-11-13) and is not used. Room "All Lights" buttons are unchanged and stay on/off. Ported from sk0zzi/Eopt_Home and sk0zzi/sensio_lib.
 
 ### Limitations
 
-- Lights (on/off), dimmers and scenes are supported; heating is read-only.
+- Lights (on/off), dimmers and scenes are supported; heating is read-only (sensors and climate entities).
 
 ## Installation
 

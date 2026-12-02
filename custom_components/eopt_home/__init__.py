@@ -30,7 +30,7 @@ from .helpers import get_environment
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[str] = ["light", "scene", "button", "sensor", "binary_sensor"]
+PLATFORMS: list[str] = ["light", "scene", "button", "sensor", "binary_sensor", "climate"]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
