@@ -3,3 +3,17 @@ drop_connection:
   description: >-
     Diagnostics: closes the TCP connection to the Sensio controller so the
     automatic reconnect can be tested. Sends nothing to the controller.
+
+read_objects:
+  name: Read controller objects
+  description: >-
+    Diagnostics: sends d_obj (read only) for the given function addresses of
+    this project and returns the controller's answers as raw text.
+  fields:
+    addresses:
+      name: Addresses
+      description: Up to 20 function addresses from the project (see Download diagnostics).
+      required: true
+      example: "[7882]"
+      selector:
+        object:

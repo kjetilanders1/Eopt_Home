@@ -276,3 +276,26 @@ async def test_diagnostics_lists_heating_functions(hass, controller, setup):
     assert {f["address"] for f in d["heating_functions"]} >= {1001, 1002, 1003, 101}
     z = d["zones"][0]
     assert (z["mode_address"], z["last_thermostat_fields"]) == (1003, ["1", "1", "21.0", "18.4", "-0.5"])
+
+
+async def test_read_objects_sends_only_d_obj_and_returns_answers(hass, controller, setup):
+    async def answer():
+        await settle(hass, lambda: b"d_obj 1003" in b"".join(controller.received))
+        await controller.push("SSN 1003 M_Stue001_Cur 23 1 0 1.00")
+        await controller.push("SSN 999 Other 23 1 0 5.00")       # not asked for: left out
+
+    task = asyncio.create_task(answer())
+    out = await hass.services.async_call(DOMAIN, "read_objects", {"addresses": [1003]}, blocking=True,
+                                         return_response=True)
+    await task
+    assert out["functions"] == [{"address": 1003, "subType": "ThermCur", "name": "M_Stue001_Cur", "type": None}]
+    assert out["messages"] == ["SSN 1003 M_Stue001_Cur 23 1 0 1.00"]
+    frames = [f for f in b"".join(controller.received).replace(b"\x01", b"").split(b"\x02") if f]
+    assert frames == [b"d_obj 1003"]
+
+
+async def test_read_objects_refuses_addresses_outside_the_project(hass, controller, setup):
+    with pytest.raises(HomeAssistantError, match="Not functions"):
+        await hass.services.async_call(DOMAIN, "read_objects", {"addresses": [1003, 424242]}, blocking=True,
+                                       return_response=True)
+    assert controller.received == []

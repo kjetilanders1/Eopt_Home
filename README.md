@@ -22,6 +22,8 @@ Per thermostat zone: temperature and setpoint sensors, plus *heat demand* and *h
 
 Since v1.6.0 each zone is also a read-only **climate entity** (`climate.<device>_<zone>`): mode `heat` only, no settable target (setting a temperature or mode raises an error), `current_temperature` = measured, `hvac_action` heating/idle from the heat relay (or heat demand without a relay). Attributes: `setpoint`, `adjustment` (manual offset on the thermostat), `effective_setpoint` (setpoint + adjustment, what the zone regulates to), `program_mode` (comfort/saving/frost_protection from `ThermCur`, if the project has it), `comfort_setpoint`/`saving_setpoint` (the setpoint last seen in that mode, restored after a restart), `heat_demand`, `heat_relay`, `read_only: true`. The sensors and binary sensors above are unchanged.
 
+**eopt_home.read_objects** (fork-only, v1.6.1): sends `d_obj` (read only) for up to 20 of the project's function addresses and returns the controller's answers as raw text. Addresses outside the project are refused.
+
 **Diagnostics** (Settings → Devices & Services → Eopt Home → Download diagnostics) lists every project function in the heating zones and each zone's values and last raw thermostat fields, to see what the controller offers (e.g. floor temperature). Reads only.
 
 ### Dimmers (this fork, v1.4.0)
