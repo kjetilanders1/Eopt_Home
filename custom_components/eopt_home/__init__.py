@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from .sensio_lib import (
     Hub,
@@ -29,6 +31,7 @@ from .const import (
 from .helpers import get_environment
 
 _LOGGER = logging.getLogger(__name__)
+SLOTS_REFRESH = timedelta(minutes=15)  # comfort/saving setpoints (ThermSc); changes in the app may not be pushed
 
 PLATFORMS: list[str] = ["light", "scene", "button", "sensor", "binary_sensor", "climate"]
 
@@ -73,6 +76,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN][entry.entry_id] = hub
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    async def _refresh_slots(_now) -> None:
+        if not hub.available:
+            return
+        try:
+            await hub.query_setpoint_slots()  # d_obj only
+        except SensioException as err:
+            _LOGGER.debug("Could not re-read heating setpoints: %s", err)
+
+    entry.async_on_unload(async_track_time_interval(hass, _refresh_slots, SLOTS_REFRESH))
 
     from .diagnostics_service import async_register_drop_connection, async_register_read_objects  # fork-only
 

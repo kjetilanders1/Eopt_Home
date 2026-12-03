@@ -12,8 +12,8 @@ reports is in the state and attributes:
 - adjustment: the manual offset set on the thermostat itself
 - effective_setpoint: setpoint + adjustment, what the zone regulates to
 - program_mode: comfort, saving or frost_protection (from ThermCur)
-- comfort_setpoint / saving_setpoint: the setpoint last seen in that mode,
-  kept across restarts
+- comfort_setpoint / saving_setpoint / frost_setpoint: the zone's setpoint
+  slots, read from ThermSc with d_obj (at setup and every 15 minutes)
 - heat_demand / heat_relay
 - read_only: true
 """
@@ -28,14 +28,12 @@ from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DOMAIN
 from .sensio_lib import Hub
 from .sensio_lib.climate import ClimateZone
 
 READ_ONLY_MESSAGE = "Eopt Home heating is read-only; change it in the Eopt Home app or on the thermostat"
-_MODE_SETPOINT_ATTR = {"comfort": "comfort_setpoint", "saving": "saving_setpoint"}
 
 
 async def async_setup_entry(
@@ -46,7 +44,7 @@ async def async_setup_entry(
     async_add_entities(ZoneClimate(hub, entry, zone) for zone in hub.get_climate_zones())
 
 
-class ZoneClimate(ClimateEntity, RestoreEntity):
+class ZoneClimate(ClimateEntity):
     """One Sensio thermostat zone. Read-only."""
 
     _attr_has_entity_name = True
@@ -61,7 +59,6 @@ class ZoneClimate(ClimateEntity, RestoreEntity):
         self._zone = zone
         self._attr_unique_id = f"{DOMAIN}_{zone.unique_id}"
         self._attr_name = zone.name
-        self._mode_setpoints: dict[str, float | None] = {"comfort": None, "saving": None}
         self._attr_device_info = {
             "identifiers": {(DOMAIN, entry.entry_id)},
             "name": f"Eopt Home ({entry.data.get('project_name', 'Hub')})",
@@ -70,22 +67,11 @@ class ZoneClimate(ClimateEntity, RestoreEntity):
         }
 
     async def async_added_to_hass(self) -> None:
-        if (last := await self.async_get_last_state()) is not None:
-            for mode, attr in _MODE_SETPOINT_ATTR.items():
-                value = last.attributes.get(attr)
-                if isinstance(value, (int, float)):
-                    self._mode_setpoints[mode] = float(value)
-        self._remember_mode_setpoint()
         self.async_on_remove(self._zone.add_listener(self._handle_update))
         self.async_on_remove(self._hub.add_availability_listener(self._handle_availability))
 
-    def _remember_mode_setpoint(self) -> None:
-        if self._zone.mode in self._mode_setpoints and self._zone.setpoint is not None:
-            self._mode_setpoints[self._zone.mode] = self._zone.setpoint
-
     @callback
     def _handle_update(self) -> None:
-        self._remember_mode_setpoint()
         self.async_write_ha_state()
 
     @callback
@@ -115,8 +101,9 @@ class ZoneClimate(ClimateEntity, RestoreEntity):
             "adjustment": z.adjustment,
             "effective_setpoint": z.effective_setpoint,
             "program_mode": z.mode,
-            "comfort_setpoint": self._mode_setpoints["comfort"],
-            "saving_setpoint": self._mode_setpoints["saving"],
+            "comfort_setpoint": z.comfort_setpoint,
+            "saving_setpoint": z.saving_setpoint,
+            "frost_setpoint": z.frost_setpoint,
             "heat_demand": z.heat_demand,
             "heat_relay": z.relay_on,
             "read_only": True,

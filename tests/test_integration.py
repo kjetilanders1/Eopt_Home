@@ -23,6 +23,7 @@ FUNCS = {"functions": [
     {"address": 1001, "subType": "Thermostat", "name": "TH_Stue001", "displayName": "Stue Thermostat", "zoneId": "z-stue", "subGroupId": 0},
     {"address": 1002, "subType": "HeatRelay",  "name": "R_VKStue001", "displayName": "Stue Temperature Relay", "zoneId": "z-stue", "subGroupId": 0},
     {"address": 1003, "subType": "ThermCur",   "name": "M_Stue001_Cur", "displayName": "Stue Cur", "zoneId": "z-stue", "subGroupId": 0},
+    {"address": 1004, "subType": "ThermSc",    "name": "M_Stue001_Sc", "displayName": "Stue Scene", "zoneId": "z-stue", "subGroupId": 0},
     {"address": 3001, "subType": "MeterReader", "name": "M_MeterCur", "displayName": "Meter value", "zoneId": "z-house", "subGroupId": 0},
     {"address": 3002, "subType": "MeterSum", "name": "M_MeterSum", "displayName": "Meter Sum", "zoneId": "z-house", "subGroupId": 0},
     # A dimmer actuator (shape as LysLoftstueDimmeaktuator on the real SC-1)
@@ -205,7 +206,7 @@ async def test_heating_sensors_read_only(hass, controller, setup):
 
 async def test_setup_reads_values_with_d_obj_only(hass, controller, setup):
     frames = b"".join(controller.setup_received).replace(b"\x01", b"").split(b"\x02")
-    assert [f for f in frames if f] == [b"d_obj 1001", b"d_obj 1002", b"d_obj 1003", b"d_obj 3001", b"d_obj 3002", b"d_obj 602"]
+    assert [f for f in frames if f] == [b"d_obj 1001", b"d_obj 1002", b"d_obj 1003", b"d_obj 1004", b"d_obj 3001", b"d_obj 3002", b"d_obj 602"]
 
 
 async def test_dimmer_level_from_controller_and_wall_switch(hass, controller, setup):
@@ -245,21 +246,16 @@ async def test_zone_climate_read_only(hass, controller, setup):
     assert st.attributes["supported_features"] == 0 and st.attributes["hvac_modes"] == ["heat"]
     assert "temperature" not in st.attributes          # no settable target
 
+    await controller.push("SSN 1004 M_Stue001_Sc 23 1 0 21.000 18.000 10.000")   # setpoint slots (d_obj answer)
     await controller.push("RSN 1003 M_Stue001_Cur 23 1 0 0.00")      # comfort
     await controller.push("RSN 1001 TH_Stue001 7 1 1 21.0 18.4 -0.5")
     await controller.push("RSN 1002 R_VKStue001 8 1 1 0")
     await settle(hass, lambda: hass.states.get(eid).attributes.get("hvac_action") == "heating")
     a = hass.states.get(eid).attributes
     assert (a["current_temperature"], a["setpoint"], a["adjustment"], a["effective_setpoint"]) == (18.4, 21.0, -0.5, 20.5)
-    assert (a["program_mode"], a["comfort_setpoint"], a["saving_setpoint"]) == ("comfort", 21.0, None)
+    assert (a["program_mode"], a["comfort_setpoint"], a["saving_setpoint"], a["frost_setpoint"]) == (
+        "comfort", 21.0, 18.0, 10.0)
     assert (a["heat_demand"], a["heat_relay"]) == (True, True)
-
-    await controller.push("RSN 1003 M_Stue001_Cur 23 1 0 1.00")      # saving
-    await controller.push("RSN 1001 TH_Stue001 7 1 0 18.0 18.6 0")
-    await controller.push("RSN 1002 R_VKStue001 8 1 0 0")
-    await settle(hass, lambda: hass.states.get(eid).attributes.get("hvac_action") == "idle")
-    a = hass.states.get(eid).attributes
-    assert (a["program_mode"], a["comfort_setpoint"], a["saving_setpoint"]) == ("saving", 21.0, 18.0)
 
     for service, data in (("set_temperature", {"temperature": 22}), ("set_hvac_mode", {"hvac_mode": "heat"})):
         with pytest.raises(HomeAssistantError):
@@ -299,3 +295,30 @@ async def test_read_objects_refuses_addresses_outside_the_project(hass, controll
         await hass.services.async_call(DOMAIN, "read_objects", {"addresses": [1003, 424242]}, blocking=True,
                                        return_response=True)
     assert controller.received == []
+
+
+async def test_setpoint_before_mode_keeps_the_saving_slot(hass, controller, setup):
+    """At comfort start the controller sends the new setpoint before the mode change (seen 2026-12-03)."""
+    eid = _eid(hass, CLIMATE)
+    await controller.push("SSN 1004 M_Stue001_Sc 23 1 0 21.000 18.000 10.000")
+    await controller.push("RSN 1003 M_Stue001_Cur 23 1 0 1.00")      # saving
+    await controller.push("RSN 1001 TH_Stue001 7 1 0 18.0 18.2 0.0")
+    await controller.push("RSN 1001 TH_Stue001 7 1 1 21.0 18.0 0.0")  # setpoint first ...
+    await settle(hass, lambda: hass.states.get(eid).attributes.get("setpoint") == 21.0)
+    assert hass.states.get(eid).attributes["program_mode"] == "saving"
+    await controller.push("RSN 1003 M_Stue001_Cur 23 1 0 0.00")      # ... then the mode
+    await settle(hass, lambda: hass.states.get(eid).attributes.get("program_mode") == "comfort")
+    a = hass.states.get(eid).attributes
+    assert (a["comfort_setpoint"], a["saving_setpoint"]) == (21.0, 18.0)
+
+
+async def test_setpoint_slots_are_re_read_periodically(hass, controller, setup):
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    from custom_components.eopt_home import SLOTS_REFRESH
+
+    async_fire_time_changed(hass, dt_util.utcnow() + SLOTS_REFRESH)
+    await settle(hass, lambda: b"d_obj 1004" in b"".join(controller.received))
+    frames = [f for f in b"".join(controller.received).replace(b"\x01", b"").split(b"\x02") if f]
+    assert frames == [b"d_obj 1004"]                       # read only
